@@ -1,0 +1,374 @@
+<!DOCTYPE html>
+<html lang="hu">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Szögek Szimulációja</title>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Roboto:wght@300;400;700&display=swap');
+
+        body {
+            font-family: 'Roboto', sans-serif;
+            background-color: #f0f2f5;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            min-height: 100vh;
+            margin: 0;
+            padding: 20px;
+            color: #333;
+            user-select: none; /* Szövegkijelölés tiltása jobb élményért */
+        }
+
+        h1 {
+            color: #2c3e50;
+            margin-bottom: 10px;
+            text-align: center;
+        }
+
+        p.instruction {
+            color: #666;
+            margin-bottom: 20px;
+            text-align: center;
+        }
+
+        .container {
+            background: white;
+            padding: 20px;
+            border-radius: 15px;
+            box-shadow: 0 10px 25px rgba(0,0,0,0.1);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            width: 100%;
+            max-width: 600px;
+        }
+
+        canvas {
+            background-color: #fff;
+            border: 2px solid #e0e0e0;
+            border-radius: 8px;
+            cursor: grab; /* Kéz kurzor alapállapotban */
+            touch-action: none; 
+            max-width: 100%;
+        }
+        
+        canvas:active {
+            cursor: grabbing; /* Megragadó kéz kattintáskor */
+        }
+
+        .info-panel {
+            margin-top: 20px;
+            text-align: center;
+            width: 100%;
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 15px;
+        }
+
+        .info-card {
+            background: #f8f9fa;
+            padding: 15px;
+            border-radius: 10px;
+            border-left: 5px solid #3498db;
+        }
+
+        .info-label {
+            display: block;
+            font-size: 0.9em;
+            color: #7f8c8d;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+            margin-bottom: 5px;
+        }
+
+        .info-value {
+            font-size: 1.5em;
+            font-weight: 700;
+            color: #2c3e50;
+        }
+
+        #angleType {
+            color: #e74c3c;
+        }
+
+        /* Responsive adjustments */
+        @media (max-width: 500px) {
+            .info-panel {
+                grid-template-columns: 1fr;
+            }
+        }
+    </style>
+</head>
+<body>
+
+    <h1>Szögek Fajta Szimuláció</h1>
+    <p class="instruction">Húzd a kék pöttyöt! Indulj nulláról, és tegyél egy teljes kört a teljesszöghöz.</p>
+
+    <div class="container">
+        <canvas id="angleCanvas" width="500" height="500"></canvas>
+
+        <div class="info-panel">
+            <div class="info-card">
+                <span class="info-label">Szög nagysága</span>
+                <span class="info-value" id="angleDegree">0°</span>
+            </div>
+            <div class="info-card" style="border-left-color: #e74c3c;">
+                <span class="info-label">Szög fajtája</span>
+                <span class="info-value" id="angleType">Nullszög</span>
+            </div>
+        </div>
+    </div>
+
+<script>
+    const canvas = document.getElementById('angleCanvas');
+    const ctx = canvas.getContext('2d');
+    const degreeDisplay = document.getElementById('angleDegree');
+    const typeDisplay = document.getElementById('angleType');
+
+    // Konfiguráció
+    const centerX = canvas.width / 2;
+    const centerY = canvas.height / 2;
+    const armLength = 180;
+    const pointRadius = 12;
+    
+    // Állapotváltozók
+    let rawAngle = 0; // A tényleges, nyers szög (mágnesesség nélkül), ez tárolja a pontos pozíciót
+    let currentAngle = 0; // A megjelenített, esetleg "mágneses" szög
+    let isDragging = false;
+    let lastMouseAngle = 0; // Az egér előző pozíciójának szöge
+
+    // Segédfüggvény: Fokok radiánba
+    function toRad(deg) {
+        return deg * (Math.PI / 180);
+    }
+
+    // Segédfüggvény: Radián fokokba
+    function toDeg(rad) {
+        return rad * (180 / Math.PI);
+    }
+
+    // Szög típusának meghatározása
+    function getAngleType(angle) {
+        const a = Math.round(angle);
+        
+        if (a === 0) return "Nullszög";
+        if (a > 0 && a < 90) return "Hegyesszög";
+        if (a === 90) return "Derékszög";
+        if (a > 90 && a < 180) return "Tompaszög";
+        if (a === 180) return "Egyenesszög";
+        if (a > 180 && a < 360) return "Homorúszög";
+        if (a === 360) return "Teljes szög";
+        
+        return "Ismeretlen";
+    }
+
+    // Szín meghatározása típus alapján
+    function getTypeColor(angle) {
+        const a = Math.round(angle);
+        if (a === 0) return "#7f8c8d"; // Szürke (Nullszög)
+        if (a === 90) return "#9b59b6"; // Lila (Derékszög)
+        if (a === 180) return "#34495e"; // Sötétkék (Egyenes)
+        if (a > 180 && a < 360) return "#e67e22"; // Narancs (Homorú)
+        if (a === 360) return "#27ae60"; // Zöld (Teljes szög)
+        return "#3498db"; // Kék (Alapértelmezett)
+    }
+
+    // Rajzoló függvény
+    function draw() {
+        // Törlés
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+        drawGrid();
+
+        // 1. Rögzített szár (Vízszintes jobbra)
+        ctx.beginPath();
+        ctx.moveTo(centerX, centerY);
+        ctx.lineTo(centerX + armLength, centerY);
+        ctx.strokeStyle = "#7f8c8d";
+        ctx.lineWidth = 4;
+        ctx.stroke();
+
+        // Számoljuk ki a mozgatható végpont koordinátáit
+        const moveX = centerX + armLength * Math.cos(toRad(-currentAngle));
+        const moveY = centerY + armLength * Math.sin(toRad(-currentAngle));
+
+        // 2. Szögív (kitöltött terület)
+        if (currentAngle > 0) {
+            ctx.beginPath();
+            ctx.moveTo(centerX, centerY);
+            
+            if (currentAngle >= 360) {
+                 ctx.arc(centerX, centerY, 60, 0, Math.PI * 2, false);
+            } else {
+                 ctx.arc(centerX, centerY, 60, 0, toRad(-currentAngle), true);
+            }
+            
+            ctx.fillStyle = "rgba(52, 152, 219, 0.2)";
+            ctx.fill();
+            ctx.strokeStyle = getTypeColor(currentAngle);
+            ctx.lineWidth = 2;
+            ctx.stroke();
+        }
+
+        // Derékszög jelölése
+        if (Math.round(currentAngle) === 90) {
+            ctx.beginPath();
+            const size = 20;
+            ctx.moveTo(centerX + size, centerY);
+            ctx.lineTo(centerX + size, centerY - size);
+            ctx.lineTo(centerX, centerY - size);
+            ctx.strokeStyle = getTypeColor(currentAngle);
+            ctx.lineWidth = 2;
+            ctx.stroke();
+        }
+
+        // 3. Mozgatható szár
+        ctx.beginPath();
+        ctx.moveTo(centerX, centerY);
+        ctx.lineTo(moveX, moveY);
+        ctx.strokeStyle = getTypeColor(currentAngle);
+        ctx.lineWidth = 4;
+        ctx.stroke();
+
+        // Középpont
+        ctx.beginPath();
+        ctx.arc(centerX, centerY, 6, 0, Math.PI * 2);
+        ctx.fillStyle = "#2c3e50";
+        ctx.fill();
+
+        // Mozgatható végpont (fogantyú)
+        ctx.beginPath();
+        ctx.arc(moveX, moveY, pointRadius, 0, Math.PI * 2);
+        ctx.fillStyle = getTypeColor(currentAngle);
+        ctx.fill();
+        ctx.strokeStyle = "white";
+        ctx.lineWidth = 3;
+        ctx.stroke();
+
+        // Szöveg frissítése
+        const roundedAngle = Math.round(currentAngle);
+        degreeDisplay.textContent = `${roundedAngle}°`;
+        typeDisplay.textContent = getAngleType(currentAngle);
+        typeDisplay.style.color = getTypeColor(currentAngle);
+    }
+
+    function drawGrid() {
+        ctx.strokeStyle = "#eee";
+        ctx.lineWidth = 1;
+        const step = 50;
+        
+        ctx.beginPath();
+        for (let x = 0; x <= canvas.width; x += step) {
+            ctx.moveTo(x, 0);
+            ctx.lineTo(x, canvas.height);
+        }
+        for (let y = 0; y <= canvas.height; y += step) {
+            ctx.moveTo(0, y);
+            ctx.lineTo(canvas.width, y);
+        }
+        ctx.stroke();
+    }
+
+    // Segédfüggvény: egér aktuális szöge 0-360 között
+    function getAngleFromPos(x, y) {
+        const dx = x - centerX;
+        const dy = y - centerY;
+        let theta = Math.atan2(-dy, dx);
+        let deg = toDeg(theta);
+        if (deg < 0) deg = 360 + deg;
+        return deg;
+    }
+
+    function updateAngleFromMouse(x, y) {
+        const mouseAngle = getAngleFromPos(x, y);
+
+        // Kiszámítjuk a változást az előző pozícióhoz képest
+        let delta = mouseAngle - lastMouseAngle;
+
+        // A 0/360 átmenet kezelése
+        if (delta > 180) delta -= 360;
+        if (delta < -180) delta += 360;
+
+        // A változást a NYERS szöghöz adjuk, hogy elkerüljük a beragadást
+        rawAngle += delta;
+
+        // Korlátozás 0 és 360 közé
+        if (rawAngle < 0) rawAngle = 0;
+        if (rawAngle > 360) rawAngle = 360;
+
+        // Mágneses illesztés a MEGJELENÍTÉSÉHEZ
+        // A rawAngle szabadon mozoghat, így ki tud jönni a mágneses zónából
+        const snapThreshold = 3;
+        let snappedAngle = rawAngle;
+
+        if (Math.abs(rawAngle - 90) < snapThreshold) snappedAngle = 90;
+        else if (Math.abs(rawAngle - 180) < snapThreshold) snappedAngle = 180;
+        else if (Math.abs(rawAngle - 270) < snapThreshold) snappedAngle = 270;
+        else if (rawAngle < snapThreshold) snappedAngle = 0;
+        else if (rawAngle > 360 - snapThreshold) snappedAngle = 360;
+
+        currentAngle = snappedAngle;
+        lastMouseAngle = mouseAngle;
+
+        draw();
+    }
+
+    function getMousePos(evt) {
+        const rect = canvas.getBoundingClientRect();
+        const scaleX = canvas.width / rect.width;
+        const scaleY = canvas.height / rect.height;
+        return {
+            x: ((evt.clientX || evt.touches[0].clientX) - rect.left) * scaleX,
+            y: ((evt.clientY || evt.touches[0].clientY) - rect.top) * scaleY
+        };
+    }
+
+    // Egér események
+    canvas.addEventListener('mousedown', (e) => {
+        isDragging = true;
+        const pos = getMousePos(e);
+        lastMouseAngle = getAngleFromPos(pos.x, pos.y);
+        updateAngleFromMouse(pos.x, pos.y); 
+    });
+
+    window.addEventListener('mousemove', (e) => {
+        if (isDragging) {
+            const pos = getMousePos(e);
+            updateAngleFromMouse(pos.x, pos.y);
+        }
+    });
+
+    window.addEventListener('mouseup', () => {
+        isDragging = false;
+    });
+
+    // Mobil események
+    canvas.addEventListener('touchstart', (e) => {
+        e.preventDefault();
+        isDragging = true;
+        const pos = getMousePos(e);
+        lastMouseAngle = getAngleFromPos(pos.x, pos.y);
+        updateAngleFromMouse(pos.x, pos.y);
+    }, { passive: false });
+
+    window.addEventListener('touchmove', (e) => {
+        if (isDragging) {
+            e.preventDefault();
+            const pos = getMousePos(e);
+            updateAngleFromMouse(pos.x, pos.y);
+        }
+    }, { passive: false });
+
+    window.addEventListener('touchend', () => {
+        isDragging = false;
+    });
+
+    // Kezdés
+    draw();
+
+</script>
+
+</body>
+</html>
